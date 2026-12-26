@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>30 mots</title>
+<meta name="description" content="Trente jours, trente mots tirés au hasard. Chaque mot devient une interface.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23ff4b1f'/><text x='16' y='23' font-family='sans-serif' font-weight='900' font-size='19' text-anchor='middle'>30</text></svg>">
+<style>
+:root { --fond: #ff4b1f; --encre: #140a06; --papier: #fff4e6; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond); color: var(--encre); font: 500 17px/1.45 "Helvetica Neue", Arial, sans-serif; }
+header { padding: clamp(20px, 4vw, 48px); display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+h1 { margin: 0; font-size: clamp(72px, 23vw, 340px); line-height: .8; letter-spacing: -.065em; font-weight: 900; }
+header p { margin: 0; max-width: 34em; font-size: clamp(18px, 2vw, 24px); line-height: 1.35; }
+ol { list-style: none; margin: 0; padding: 0; }
+li { border-top: 3px solid var(--encre); }
+.jour { display: grid; grid-template-columns: 3.2ch minmax(0, 1fr); gap: 0 clamp(12px, 3vw, 40px); align-items: baseline; padding: 12px clamp(20px, 4vw, 48px); color: inherit; text-decoration: none; }
+.n { font-weight: 800; font-variant-numeric: tabular-nums; }
+.mot { font-size: clamp(38px, 9vw, 128px); line-height: 1; font-weight: 900; letter-spacing: -.05em; overflow-wrap: anywhere; }
+.note { grid-column: 2; }
+a.jour { transition: background .15s, color .15s; }
+a.jour:hover, a.jour:focus-visible { background: var(--encre); color: var(--papier); outline: 0; }
+.vide { padding-block: 5px; }
+.vide .barre { height: 14px; align-self: center; background: var(--encre); opacity: .16; }
+footer { border-top: 3px solid var(--encre); padding: 24px clamp(20px, 4vw, 48px) 48px; }
+footer a { color: inherit; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { a.jour { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>30 mots</h1>
+  <p>Chaque jour, un mot tiré au hasard : un objet, un animal, un phénomène, un geste. On regarde ce qu'il fait, et on en fait une interface.</p>
+</header>
+<main><ol id="jours"></ol></main>
+<footer><a href="https://github.com/BEIRDINH0S/30-mots">Le code sur GitHub</a></footer>
+<script type="module">
+const el = (nom, classe, texte = '') => Object.assign(document.createElement(nom), { className: classe, textContent: texte });
+const liste = document.querySelector('#jours');
+const jours = await fetch('jours.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : []).catch(() => []);
+for (let n = 1; n <= 30; n++) {
+  const j = jours[n - 1], li = document.createElement('li');
+  const ligne = el(j?.lien ? 'a' : 'div', j ? 'jour' : 'jour vide');
+  if (j?.lien) ligne.href = j.lien;
+  ligne.append(el('span', 'n', String(n).padStart(2, '0')));
+  if (j) ligne.append(el('span', 'mot', j.mot), el('span', 'note', j.lien ? `${j.titre}. ${j.resume}` : 'Mot tiré, en cours de fabrication.'));
+  else { const b = el('span', 'barre'); b.setAttribute('role', 'img'); b.setAttribute('aria-label', 'Pas encore tiré'); b.style.width = 25 + (n * 37) % 60 + '%'; ligne.append(b); }
+  li.append(ligne); liste.append(li);
+}
+</script>
+</body>
+</html>
