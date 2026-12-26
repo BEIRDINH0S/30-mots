@@ -1,4 +1,4 @@
 [
   { "jour": 0, "date": "2026-12-26", "mot": "accueil", "lien": "./" },
-  { "jour": 1, "date": "2026-12-26", "mot": "sieste" }
+  { "jour": 1, "date": "2026-12-26", "mot": "sieste", "element": 12, "lien": "jours/01-sieste/" }
 ]

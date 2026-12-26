@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sieste, un réveil</title>
+<meta name="description" content="Un réveil simple pour la sieste. Jour 1 des 30 mots.">
+<style>
+* { box-sizing: border-box; margin: 0; }
+:root { --encre: #2b1a14; --mur: #efe5d8; --terre: #9c452b; --creme: #fbf1e2;
+  --bouton: radial-gradient(circle at 38% 38%, #6b4a38 0 1.8px, #0000 2.4px), radial-gradient(circle at 62% 38%, #6b4a38 0 1.8px, #0000 2.4px), radial-gradient(circle at 38% 62%, #6b4a38 0 1.8px, #0000 2.4px), radial-gradient(circle at 62% 62%, #6b4a38 0 1.8px, #0000 2.4px), #fbf1e2; }
+html { background: #d9ccba; }
+body { font: 500 17px/1.45 "Avenir Next", ui-rounded, system-ui, sans-serif; color: var(--encre); }
+a { color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+button { min-height: 48px; padding: 0 18px; border: 1px solid #2b1a1480; border-radius: 24px; background: none; cursor: pointer; }
+button:hover { background: #2b1a1414; }
+/* Boutons pleins : une pièce du même tissu que le plaid, avec sa couture */
+.plein, .jours [aria-pressed=true] { position: relative; background-image: repeating-linear-gradient(0deg, #0000 0 2px, #0000001a 2px 3px), repeating-linear-gradient(90deg, #0000 0 2px, #ffffff12 2px 3px); }
+.plein::after { content: ""; position: absolute; inset: 4px; border: 1.5px dashed #fbf1e28c; border-radius: 20px; pointer-events: none; }
+button[aria-pressed=true], .plein { background-color: var(--terre); border-color: var(--terre); color: #fff; }
+.plein:hover { background-color: #7f3520; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+h2 { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; margin-bottom: 16px; }
+.vu { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[hidden] { display: none !important; }
+
+/* L'écran de sieste : tout est posé sur le mur */
+.piece { position: relative; height: 100vh; height: 100dvh; min-height: 520px; overflow: hidden; transition: color 1.2s; }
+.piece, #sonnerie { -webkit-user-select: none; user-select: none; }
+#mur { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nuit { color: var(--creme); }
+.haut { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 14px clamp(20px, 4vw, 56px) 0; }
+#ouvrir { border-color: currentColor; }
+.horloge { position: relative; width: fit-content; padding: 0 clamp(20px, 4vw, 56px); font: inherit; transition: opacity 1.6s; pointer-events: none; }
+#heure { font-size: min(31vw, 34vh, 330px); line-height: 1; font-weight: 500; letter-spacing: -.065em; font-variant-numeric: tabular-nums; margin-left: -.03em; }
+@media (max-height: 700px) { #heure, #sonne { font-size: min(31vw, 24vh); } }
+.horloge p + p { font-size: clamp(17px, 1.7vw, 22px); } #date::first-letter { text-transform: uppercase; }
+.dort .horloge { opacity: .28; }
+#lecture { position: absolute; left: clamp(20px, 4vw, 56px); bottom: 0; pointer-events: none; }
+#minutes { display: block; font-size: clamp(44px, 5vw, 72px); line-height: 1.05; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+#plaid { position: absolute; inset: auto 0 0; touch-action: none; cursor: grab; } #plaid:active { cursor: grabbing; }
+#plaid:focus-visible { outline-offset: -8px; outline-color: var(--creme); }
+.dort #plaid { pointer-events: none; }
+.actions { position: absolute; left: clamp(20px, 4vw, 56px); right: clamp(20px, 4vw, 56px); bottom: max(26px, env(safe-area-inset-bottom)); display: flex; gap: 10px; pointer-events: none; }
+.actions button { pointer-events: auto; min-height: 58px; padding: 0 30px; border: 0; border-radius: 29px; background: var(--creme); color: #5a2312; font-size: 18px; font-weight: 600; }
+.actions button:hover { background: #fff; } #annuler { background: #2b1a1499; color: var(--creme); } #annuler:hover { background: #2b1a14; }
+.mots { position: absolute; left: clamp(20px, 4vw, 56px); right: clamp(20px, 4vw, 56px); bottom: 96px; display: grid; justify-items: start; gap: 8px; pointer-events: none; }
+.mot { max-width: 460px; padding: 10px 16px; border-radius: 16px; background: var(--creme); color: var(--encre); pointer-events: auto; }
+.mot button { min-height: 40px; margin-left: 10px; }
+
+body:has(#panneau[open]) #ouvrir { visibility: hidden; }
+@media (max-width: 700px) { body:has(#panneau[open]) .piece > :not(#mur) { visibility: hidden; } }
+/* Le panneau : alarmes, chronomètre, monde, sonnerie */
+dialog { border: 0; color: var(--encre); background: var(--mur); } dialog::backdrop { background: #1a0f0a80; }
+/* Le menu est un voilage tiré devant le mur : ourlet cousu à gauche, plis verticaux, lumière au travers */
+#panneau, #fiche { --lin: repeating-linear-gradient(0deg, #0000 0 2px, #5a3a2010 2px 3px), repeating-linear-gradient(90deg, #0000 0 2px, #5a3a200d 2px 3px); }
+#panneau::backdrop { background: #1a0f0a1f; }
+#panneau { --voile: #f5ecdfb8; border: 0; background:
+  repeating-linear-gradient(#8a6a5299 0 7px, #0000 7px 12px) 20px 0 / 1.5px 100% no-repeat,
+  linear-gradient(90deg, #fff8 0, #fff3 24px, #5a3a2030 27px, #0000 34px) 0 0 / 34px 100% no-repeat,
+  linear-gradient(90deg, #0000 8%, #5a3a201c 13%, #fff5 19%, #0000 30%, #5a3a2014 41%, #fff4 46%, #0000 60%, #5a3a201a 71%, #fff5 77%, #0000 90%), var(--lin), var(--voile);
+  -webkit-backdrop-filter: blur(9px) contrast(1.25) saturate(1.2); backdrop-filter: blur(9px) contrast(1.25) saturate(1.2); box-shadow: -14px 0 50px #1a0f0a40; }
+.nuit ~ #panneau { --voile: #f1e8dce0; }
+#panneau { width: min(100%, 480px); height: 100%; max-width: none; max-height: none; margin: 0 0 0 auto; padding: 14px 24px 40px 46px; }
+#panneau[open] { animation: entre .55s cubic-bezier(.2, .9, .25, 1); transform-origin: 100% 0; } @keyframes entre { from { transform: translateX(100%) skewX(-7deg); } 70% { transform: skewX(1.2deg); } }
+#fermer { display: block; margin-left: auto; }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); margin: 14px 0 30px; border-bottom: 1px solid #2b1a1433; }
+nav button { min-height: 50px; padding: 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 16px; } nav button[aria-current] { border-bottom-color: var(--terre); font-weight: 700; }
+.gros { font-size: 76px; line-height: 1.1; font-weight: 500; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.large { width: 100%; }
+ul { list-style: none; padding: 0; }
+li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1.5px dashed #8a6a5299; }
+.ouvrir { flex: 1; min-width: 0; min-height: 60px; padding: 0; border: 0; border-radius: 8px; text-align: left; } .ouvrir:hover { background: none; }
+.ouvrir b, .ville b { display: block; font-size: 44px; line-height: 1.1; font-weight: 500; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.ouvrir span { display: block; overflow-wrap: anywhere; } .eteinte .ouvrir { color: #55433a; }
+.ville span { flex: 1; } .ville small { display: block; font-size: 15px; color: #55433a; } .ville b { font-size: 34px; }
+.tour span { flex: 1; } .tour b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.croix { width: 48px; padding: 0; border: 0; }
+.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+.inter { appearance: none; flex: none; width: 56px; height: 34px; border-radius: 17px; background: #857065; cursor: pointer; }
+.inter::before { content: ""; display: block; width: 28px; height: 28px; margin: 3px; border-radius: 50%; background: var(--bouton); box-shadow: 0 1px 3px #0007, inset 0 0 0 2.5px #fff9; transition: translate .2s, rotate .35s; }
+.inter:checked { background: var(--terre); } .inter:checked::before { translate: 22px; rotate: 180deg; }
+.champs { display: grid; gap: 18px; } .champs label { display: grid; gap: 6px; } .champs .choix { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
+.jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px; } .jours button { padding: 0; border-radius: 12px; }
+fieldset { border: 0; padding: 0; min-width: 0; } legend { padding: 0; }
+input[type=text], input[type=time] { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid #2b1a1480; border-radius: 12px; background: var(--creme); }
+/* Listes : une étiquette de tissu, la liste se déplie dessous. Les <select> restent, cachés, comme source */
+.champs select, #v-monde select { display: none; }
+button.choisir { width: 100%; padding: 0 44px 0 12px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1.5px dashed #8a6a52; border-radius: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' fill='none' stroke='%239c452b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l6 6 6-6'/%3E%3C/svg%3E") calc(100% - 16px) 50% no-repeat, var(--lin, none), var(--creme); }
+.choisir:hover, .choisir[aria-expanded=true] { border-color: var(--terre); background-color: var(--creme); }
+.liste { position: fixed; margin: 0; padding: 6px 14px; border: 0; border-radius: 16px; overflow-y: auto; overscroll-behavior: contain; color: var(--encre); background: var(--lin), var(--creme); box-shadow: 0 14px 34px #1a0f0a59; scrollbar-width: thin; scrollbar-color: #8a6a52 #0000; }
+.liste:popover-open { animation: deplie .32s cubic-bezier(.2, .9, .25, 1); } @keyframes deplie { from { opacity: 0; clip-path: inset(var(--haut, 0) 0 var(--bas, 100%) round 16px); } to { clip-path: inset(0 0 0 round 16px); } }
+.liste li { min-height: 48px; padding: 0 4px; border-bottom-color: #8a6a5266; cursor: pointer; } .liste li:last-child { border: 0; }
+.liste .vise { background: #9c452b1f; } .liste [aria-selected=true] { font-weight: 700; }
+/* Le choix en cours est boutonné */
+.liste [aria-selected=true]::after { content: ""; flex: none; margin-left: auto; width: 24px; height: 24px; border-radius: 50%; background: var(--bouton); box-shadow: 0 1px 3px #0006, inset 0 0 0 2.5px #e3cdb4; }
+input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 40px; background: repeating-linear-gradient(90deg, #8a4a32 0 9px, #0000 9px 14px) 0 50% / 100% 3px no-repeat; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; border-radius: 50%; background: var(--bouton); box-shadow: 0 2px 5px #0006, inset 0 0 0 3px #e3cdb4; }
+input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--bouton); box-shadow: 0 2px 5px #0006, inset 0 0 0 3px #e3cdb4; }
+.vide, .note { color: #55433a; } .note { font-size: 15px; }
+#fiche { width: min(100%, 440px); margin: auto; padding: 26px 22px; border-radius: 24px; max-height: 100%; background: var(--lin), #f3e9db; outline: 1.5px dashed #8a6a5299; outline-offset: -9px; } #fiche input[type=time] { min-height: 76px; font-size: 42px; }
+/* Le réveil : la pièce se rallume, le plaid est tombé. Le remonter, c'est dormir encore un peu */
+#sonnerie { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; background: none; overflow: hidden; touch-action: none; } #sonnerie::backdrop { background: none; }
+#sonnerie .horloge { margin-top: 62px; pointer-events: auto; } #sonne { font-size: min(31vw, 34vh, 330px); line-height: 1; font-weight: 500; letter-spacing: -.065em; font-variant-numeric: tabular-nums; margin-left: -.03em; }
+#quoi { font-size: clamp(28px, 3.4vw, 46px); line-height: 1.15; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+#indice { position: absolute; left: clamp(20px, 4vw, 56px); right: clamp(20px, 4vw, 56px); bottom: 142px; }
+.leve > :not(#mur) { visibility: hidden; }
+#arreter { background: var(--creme) !important; color: #5a2312 !important; } #encore { background: #2b1a1499 !important; color: var(--creme) !important; } #encore:hover { background: #2b1a14 !important; }
+@media (max-width: 420px) { #sonnerie .actions button { flex: 1; padding: 0 8px; font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main class="piece" id="piece">
+  <canvas id="mur" aria-hidden="true"></canvas>
+  <div class="haut"><a href="../../">← 30 mots</a><button id="ouvrir">Menu</button></div>
+  <h1 class="vu">Sieste, un réveil</h1>
+  <div class="horloge"><p id="heure"></p><p id="date"></p><p id="suivante" hidden></p></div>
+  <p id="lecture"><b id="minutes"></b><span id="fin"></span></p>
+  <div id="plaid" role="slider" tabindex="0" aria-label="Durée de la sieste, tirez le plaid" aria-orientation="vertical" aria-valuemin="5" aria-valuemax="90"></div>
+  <div class="mots"><p class="mot" id="rappels" hidden><span></span><button id="sans-rappel">Annuler</button></p>
+  <p class="mot" id="alerte" role="status" hidden></p></div>
+  <div class="actions"><button id="demarrer">Démarrer la sieste</button><button id="pause">Pause</button><button id="annuler">Annuler</button></div>
+</main>
+
+<dialog id="panneau" aria-label="Menu">
+  <button id="fermer">Fermer</button>
+  <nav aria-label="Fonctions"><button data-vue="alarmes">Alarmes</button><button data-vue="chrono">Chrono</button><button data-vue="monde">Monde</button><button data-vue="sonnerie">Sonnerie</button></nav>
+  <section id="v-alarmes">
+    <h2>Alarmes</h2>
+    <ul id="alarmes"></ul>
+    <p class="vide" id="vide">Aucune alarme.</p>
+    <button class="large plein" id="ajouter" style="margin-top: 16px">Ajouter une alarme</button>
+  </section>
+  <section id="v-chrono">
+    <h2>Chronomètre</h2>
+    <p class="gros" id="chrono" role="timer" style="font-size: clamp(52px, 19vw, 76px)"></p>
+    <div class="deux"><button id="tour"></button><button class="plein" id="lancer"></button></div>
+    <ul id="tours"></ul>
+  </section>
+  <section id="v-monde">
+    <h2>Heures du monde</h2>
+    <ul id="villes"></ul>
+    <label style="display: block; margin-top: 16px">Ajouter une ville<select id="ville" style="margin-top: 6px"></select></label>
+  </section>
+  <section class="champs" id="v-sonnerie">
+    <h2 style="margin: 0">Sonnerie</h2>
+    <label>Volume<input type="range" id="volume" min="0.1" max="1" step="0.05"></label>
+    <label class="choix">Monter le volume peu à peu<input type="checkbox" role="switch" class="inter" id="progressif"></label>
+    <label>Son de la sieste<select id="son"></select></label>
+    <label>Durée du rappel<select id="rappel"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select></label>
+    <button id="ecouter">Écouter</button>
+    <p class="note">Gardez cette page ouverte et l'écran allumé : si le téléphone se verrouille, le réveil peut ne pas sonner.</p>
+  </section>
+</dialog>
+
+<dialog id="fiche" aria-labelledby="fiche-titre">
+  <form class="champs" method="dialog" id="formulaire">
+    <h2 id="fiche-titre" style="margin: 0"></h2>
+    <label>Heure<input type="time" id="f-heure" required></label>
+    <label>Nom<input type="text" id="f-nom" maxlength="40" placeholder="Alarme"></label>
+    <fieldset><legend>Répéter</legend><div class="jours" id="f-jours"></div></fieldset>
+    <label>Son<select id="f-son"></select></label>
+    <label class="choix">Autoriser le rappel<input type="checkbox" role="switch" class="inter" id="f-rappel"></label>
+    <button class="plein">Enregistrer</button>
+    <div class="deux" style="margin: 0"><button type="button" id="f-fermer">Annuler</button><button type="button" id="f-oter">Supprimer</button></div>
+  </form>
+</dialog>
+
+<dialog id="sonnerie" aria-labelledby="quoi">
+  <div class="horloge"><p id="sonne"></p><p id="quoi"></p></div>
+  <p id="indice"></p>
+  <div class="actions"><button id="arreter">Arrêter</button><button id="encore"></button></div>
+</dialog>
+
+<script type="x-shader/x-fragment" id="nuanceur">
+#version 300 es
+precision highp float;
+out vec4 sortie; uniform sampler2D CARTE; uniform bool PASSE;
+uniform vec2 R; uniform float E, T, Y[45], M, RAIE, GX, PINCE, FORCE, ANGLE, DODO, SOUFFLE, BRISE; uniform vec2 CENTRE; uniform vec3 MUR, LUM;
+float h1(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+float boite(float x, float l, float b) { return smoothstep(-l - b, -l + b, x) * (1. - smoothstep(l - b, l + b, x)); }
+// La fenêtre projetée au mur : store, montant, feuillage. Plus on s'éloigne, plus c'est flou.
+float jour(vec2 p) {
+  float S = max(R.y, R.x * .62); vec2 q = (p - CENTRE * R) / S;
+  float c = cos(ANGLE), s = sin(ANGLE); q = vec2(c * q.x + s * q.y, -s * q.x + c * q.y); q.x += q.y * .35;
+  // La brise fait balancer le store et tourner les feuilles
+  q.y += BRISE * (.010 * sin(T * 1.9 + q.x * 2.) + .005 * sin(T * 3.1 + q.x * 5.));
+  float loin = clamp(.45 - q.x * sign(ANGLE) * .9, 0., 1.), b = mix(.05, .2, loin);
+  float k = abs(fract(q.y / .098) - .5), l = 1. - smoothstep(.31 - b, .31 + b, k);
+  l *= boite(q.x, .56, b * .55) * boite(q.y, .44, .02 + b * .3) * (1. - .85 * boite(q.x - .02, .013, .008 + b * .09));
+  float o = 0.;
+  for (int i = 0; i < 22; i++) {
+    float n = float(i), a = h1(vec2(n, 3.)), d = h1(vec2(n, 9.)), v = sin(T * .55 + n * .7) * .010 + sin(T * .21 + n) * .012 + BRISE * (.026 + .020 * sin(T * 2.4 + n * .9));
+    vec2 g = q - vec2(.62 - n * .034 + v, -.30 + n * .017 + (d - .5) * .26 + v * .6); float r = -.5 + (a - .5) * 1.9 + v * 5.; g = vec2(cos(r) * g.x + sin(r) * g.y, -sin(r) * g.x + cos(r) * g.y);
+    float t = .055 + .05 * a; o = max(o, 1. - smoothstep(.45 - b * 1.2, 1.25 + b * 1.6, length(g / vec2(t, t * .33))));
+  }
+  return l * (1. - .8 * o);
+}
+float bord(float x) { float u = clamp((x + 20.) / (R.x + 40.) * 44., 0., 43.999), f = fract(u); int i = int(u); return mix(Y[i], Y[i + 1], f * f * (3. - 2. * f)); }
+float eclat(vec2 p) { return texture(CARTE, vec2(p.x / R.x, 1. - p.y / R.y)).r * FORCE; }
+float doux(float n) { n = 2. * n - 1.; return 1. - sqrt(n * n + .09); }
+// Relief du tissu : de grands plis mous, et des plis tendus vers la main quand on tire
+float plis(vec2 c) {
+  vec2 u = c / 330.; u += .45 * vec2(bruit(u * 1.1 + 3.), bruit(u * 1.2 + 11.));
+  float a = doux(bruit(vec2(u.x * 1.5 + u.y * .7, u.y * .45 - u.x * .15))), b = doux(bruit(vec2(u.x * .8 - u.y * 1.2, u.y * .7 + u.x * .6) + 20.));
+  float h = a * .85 + b * .5 + bruit(u * 3.) * .10;
+  vec2 g = c - vec2(GX, -30.); float r = length(g);
+  return h + PINCE * .9 * sin(atan(g.x, g.y) * 9. + bruit(u * 2.) * 2.) * exp(-r / 230.) * smoothstep(0., 70., r);
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, R.y * E - gl_FragCoord.y) / E;
+  // Première passe : la lumière seule, en petit. Elle est floue, l'agrandir ne se voit pas
+  if (PASSE) { sortie = vec4(jour(p)); return; }
+  float grain = h1(gl_FragCoord.xy) - .5, y0 = bord(p.x), d = p.y - y0;
+  vec3 col;
+  if (d < 1.) {
+    float l = eclat(p), crepi = bruit(p * .55) * .5 + bruit(p * .09) * .5 - .5;
+    vec3 mur = MUR * (1.05 - .16 * p.y / R.y + crepi * .022);
+    col = mix(mur, LUM, l * .92) + LUM * .05 * FORCE;
+    col *= 1. - vec3(.30, .36, .38) * exp(d / 9.) - vec3(.09, .12, .13) * exp(d / 46.);
+  }
+  float dedans = smoothstep(-.8, .8, d + (bruit(p * vec2(.35, .2)) - .5) * 1.);
+  if (dedans > 0.) {
+    for (int i = 0; i < 3; i++) d = p.y - M - (y0 - M) * exp(-max(d, 0.) / 190.);
+    vec2 c = vec2(p.x + (p.x - GX) * PINCE * exp(-abs(p.x - GX) / 90. - d / 130.), d);
+    float h = plis(c); vec2 n = vec2(plis(c + vec2(3, 0)) - h, plis(c + vec2(0, 3)) - h) / 3.;
+    // Quelque chose de rond dort dessous : le tissu se tend et se relâche avec le souffle
+    vec2 ray = vec2(R.x * .17 + 70., c.y < 140. ? 96. : 210.), m = (c - vec2(R.x * .6, 140.)) / ray; float rond = exp(-dot(m, m));
+    n -= 2. * m / ray * rond * (.30 + .85 * SOUFFLE);
+    // L'ourlet : un bourrelet rembourré, puis sa couture
+    float o = clamp(d / 34., 0., 1.), our = 1. - smoothstep(33., 35., d); n.y -= our * .011 * cos(o * 3.1416);
+    vec3 N = normalize(vec3(-n * 78., 1.)), Ld = normalize(vec3(-sin(ANGLE) * 1.2 - .15, -.75, .8));
+    float ombre = clamp(dot(N, Ld), 0., 1.), creux = smoothstep(.05, .95, h);
+    float fil = sin((c.x + c.y) * 1.5708) * .5 + sin((c.x - c.y * .5) * 1.5708) * .25, laine = bruit(c * vec2(.9, .22)) + bruit(c * vec2(.2, .8)) - 1.;
+    vec3 terre = vec3(.700, .395, .290) * (1. + fil * .035 + laine * .13);
+    float dr = d - 34. + rond * (3. + 13. * SOUFFLE), raie = abs(fract(dr / RAIE + .5) - .5) * RAIE, k = floor(dr / RAIE + .5), forte = step(.5, k) * (mod(k, 6.) < .5 ? 1. : .42);
+    terre = mix(terre, vec3(.93, .66, .50), (1. - smoothstep(.6, 2., raie)) * forte * .5 * (1. - our));
+    terre *= 1. - .5 * (1. - smoothstep(0., 13., d - 34.)) * (1. - our) - .25 * (1. - smoothstep(0., 1.6, abs(d - 27. ))) * step(.45, fract(c.x / 11.));
+    float l = eclat(p + n * 900.); vec3 amb = MUR * 1.02;
+    vec3 t = terre * (amb * .9 + vec3(.075, .05, .05) + vec3(.20, .15, .20) * (1. - smoothstep(.1, .6, MUR.r))) * (.50 + .56 * ombre) * (.80 + .22 * creux) + terre * LUM * l * (.25 + .72 * ombre) * .55;
+    // Le duvet de la laine accroche la lumière sur les bords des plis
+    t += vec3(.9, .6, .48) * MUR * pow(1. - N.z, 1.5) * .10;
+    col = mix(col, t, dedans);
+  }
+  // Pendant la sieste, la pièce s'éteint
+  col = mix(col, col * vec3(.20, .17, .19), DODO);
+  sortie = vec4(col + grain * .016, 1.);
+}
+</script>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const MIN = 6e4;
+// ?heure=14:30 dans l'adresse montre la lumière d'une autre heure, sans toucher aux réveils
+const essai = new URLSearchParams(location.search).get('heure')?.match(/^(\d\d):(\d\d)$/);
+const maintenant = () => essai ? new Date().setHours(essai[1], essai[2], 0, 0) : Date.now();
+const hm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+// alarmes : { heure: "14:30", nom, jours: [0 = dimanche … 6], son, rappel, actif, a: prochain déclenchement }
+// sieste : { debut, fin, pause: ms restantes si en pause } ; rappels : { a, nom, son } ; chrono : { depuis, cumul, tours }
+const etat = { vue: 'alarmes', minutes: 20, sieste: null, alarmes: [], rappels: [], chrono: { depuis: 0, cumul: 0, tours: [] }, villes: ['America/New_York', 'Asia/Tokyo'], son: 'cloche', volume: .7, progressif: true, rappel: 5 };
+try { Object.assign(etat, JSON.parse(localStorage.getItem('sieste-reveil'))); } catch { /* stockage bloqué ou illisible : on repart des valeurs de base */ }
+const garder = () => { try { localStorage.setItem('sieste-reveil', JSON.stringify(etat)); } catch { /* idem */ } };
+
+function prochaine(heure, jours = [], depuis = new Date()) {
+  const [h, m] = heure.split(':'), d = new Date(depuis);
+  d.setHours(h, m, 0, 0);
+  if (d <= depuis) d.setDate(d.getDate() + 1);
+  while (jours.length && !jours.includes(d.getDay())) d.setDate(d.getDate() + 1);
+  return +d;
+}
+// Le 1er janvier 2026 est un jeudi (4)
+console.assert(prochaine('14:30', [], new Date(2026, 0, 1, 14, 29)) === +new Date(2026, 0, 1, 14, 30));
+console.assert(prochaine('14:30', [], new Date(2026, 0, 1, 14, 30)) === +new Date(2026, 0, 2, 14, 30));
+console.assert(prochaine('14:30', [4], new Date(2026, 0, 1, 14, 30)) === +new Date(2026, 0, 8, 14, 30));
+console.assert(prochaine('07:00', [1, 5], new Date(2026, 0, 1, 14, 30)) === +new Date(2026, 0, 2, 7, 0));
+
+const duree = (ms, centiemes) => {
+  const c = Math.floor(ms / 10), s = Math.floor(c / 100), deux = (n) => String(n).padStart(2, '0');
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${deux(Math.floor(s / 60) % 60)}:${deux(s % 60)}${centiemes ? `,${deux(c % 100)}` : ''}`;
+};
+console.assert(duree(3725450, true) === '1:02:05,45' && duree(65000) === '01:05');
+
+// Son
+let audio, boucle, force = 1;
+const activerSon = () => { audio ??= new AudioContext(); return audio.resume().then(afficher); };
+function note(f, t, d, forme = 'sine', vers = f) {
+  const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + t;
+  o.type = forme; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(vers, t0 + d);
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(etat.volume * force * .5, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + d);
+  o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + d);
+}
+const sons = {
+  cloche: () => { note(660, 0, 1.4); note(1320, 0, .7); note(523, .5, 1.4); },
+  oiseau: () => [0, .18, .36, .8].forEach((t) => note(2100, t, .14, 'sine', 3200)),
+  bips: () => [0, .2, .4].forEach((t) => note(880, t, .12, 'square')),
+};
+const jouer = (son = etat.son) => { if (audio?.state === 'running') sons[son](); };
+const nomsSons = '<option value="cloche">Cloche</option><option value="oiseau">Oiseau</option><option value="bips">Bips</option>';
+
+// L'écran reste allumé tant que quelque chose est prévu
+const attend = () => (etat.sieste && !etat.sieste.pause) || etat.rappels.length > 0 || etat.alarmes.some((a) => a.actif);
+let ecran, demande = false;
+async function garderEcran() {
+  const voulu = attend();
+  if (!voulu) { ecran?.release(); ecran = null; return; }
+  if (demande || document.hidden || (ecran && !ecran.released)) return;
+  demande = true;
+  try { ecran = await navigator.wakeLock?.request('screen'); } catch { /* refusé : la note en bas de page prévient */ }
+  demande = false;
+}
+
+const restant = (t = Date.now()) => etat.sieste.pause ?? Math.max(0, etat.sieste.fin - t);
+let manquee = '', teint = 0;
+function afficher() {
+  const t = Date.now(), s = etat.sieste;
+  $('#heure').textContent = hm(maintenant());
+  $('#date').textContent = new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#demarrer').hidden = !!s; $('#pause').hidden = $('#annuler').hidden = !s;
+  const suivante = Math.min(...etat.alarmes.filter((a) => a.actif).map((a) => a.a));
+  $('#suivante').hidden = suivante === Infinity; if (suivante < Infinity) $('#suivante').textContent = `Prochaine alarme à ${hm(suivante)}`;
+  let titre = 'Sieste, un réveil';
+  if (s) {
+    $('#minutes').textContent = titre = duree(Math.ceil(restant(t) / 1000) * 1000);
+    $('#fin').textContent = s.pause ? 'En pause' : `Réveil à ${hm(s.fin)}`;
+    $('#pause').textContent = s.pause ? 'Reprendre' : 'Pause';
+  } else {
+    $('#minutes').textContent = `${etat.minutes} min`;
+    $('#fin').textContent = `Réveil à ${hm(maintenant() + etat.minutes * MIN)}`;
+  }
+  document.title = titre;
+  const muet = attend() && audio?.state !== 'running';
+  $('#rappels').hidden = !etat.rappels.length;
+  if (etat.rappels.length) $('#rappels span').textContent = `Rappel à ${etat.rappels.map((x) => hm(x.a)).join(' et ')}`;
+  const texte = [manquee, muet && "Touchez la page pour activer le son du réveil."].filter(Boolean).join(' ');
+  if ($('#alerte').textContent !== texte) $('#alerte').textContent = texte;
+  $('#alerte').hidden = !texte;
+  if ($('#panneau').open) lireVilles();
+  glisser(); if (t - teint > MIN / 2) { teint = t; teindre(); }
+}
+
+const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'], SEMAINE = [1, 2, 3, 4, 5, 6, 0];
+function quand(a) {
+  const j = a.jours;
+  if (j.length === 7) return 'Tous les jours';
+  if (j.length === 5 && !j.includes(0) && !j.includes(6)) return 'En semaine';
+  if (j.length === 2 && j.includes(0) && j.includes(6)) return 'Le week-end';
+  if (j.length) return SEMAINE.filter((n) => j.includes(n)).map((n) => JOURS[n]).join(' ');
+  return !a.actif ? 'Une fois' : new Date(a.a).getDate() === new Date().getDate() ? "Aujourd'hui" : 'Demain';
+}
+function lister() {
+  $('#vide').hidden = etat.alarmes.length > 0;
+  $('#alarmes').replaceChildren(...etat.alarmes.map((a) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button class="ouvrir"><b></b><span></span></button><input type="checkbox" role="switch" class="inter">';
+    const [ouvrir, inter] = li.children;
+    li.className = a.actif ? '' : 'eteinte';
+    ouvrir.children[0].textContent = a.heure; ouvrir.children[1].textContent = a.nom ? `${a.nom}, ${quand(a).toLowerCase()}` : quand(a);
+    inter.checked = a.actif; inter.setAttribute('aria-label', `Alarme de ${a.heure}`);
+    ouvrir.onclick = () => modifier(a);
+    inter.onchange = () => { a.actif = inter.checked; a.a = prochaine(a.heure, a.jours); changer(); };
+    return li;
+  }));
+}
+const changer = () => { etat.alarmes.sort((x, y) => x.heure.localeCompare(y.heure)); garder(); lister(); afficher(); garderEcran(); };
+
+// Fiche d'une alarme, neuve ou existante
+let fiche;
+function modifier(a) {
+  fiche = a;
+  $('#fiche-titre').textContent = a ? "Modifier l'alarme" : 'Nouvelle alarme';
+  $('#f-heure').value = a?.heure ?? hm(Date.now()); $('#f-nom').value = a?.nom ?? '';
+  $('#f-son').value = a?.son ?? etat.son; $('#f-rappel').checked = a?.rappel ?? true; $('#f-oter').hidden = !a; relire($('#f-son'));
+  document.querySelectorAll('#f-jours button').forEach((b) => b.setAttribute('aria-pressed', !!a?.jours.includes(+b.value)));
+  $('#fiche').showModal();
+}
+$('#f-jours').innerHTML = SEMAINE.map((n) => `<button type="button" value="${n}" aria-label="${['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][n]}">${JOURS[n][0].toUpperCase()}</button>`).join('');
+$('#f-jours').onclick = (e) => { if (e.target.value) e.target.setAttribute('aria-pressed', e.target.getAttribute('aria-pressed') !== 'true'); };
+$('#formulaire').onsubmit = () => {
+  const heure = $('#f-heure').value, jours = [...document.querySelectorAll('#f-jours [aria-pressed=true]')].map((b) => +b.value);
+  const neuve = { heure, jours, nom: $('#f-nom').value.trim(), son: $('#f-son').value, rappel: $('#f-rappel').checked, actif: true, a: prochaine(heure, jours) };
+  if (fiche) Object.assign(fiche, neuve); else etat.alarmes.push(neuve);
+  manquee = ''; changer();
+};
+$('#f-fermer').onclick = () => $('#fiche').close();
+$('#f-oter').onclick = () => { etat.alarmes = etat.alarmes.filter((x) => x !== fiche); $('#fiche').close(); changer(); };
+$('#ajouter').onclick = () => modifier();
+$('#f-son').onchange = () => { force = 1; jouer($('#f-son').value); };
+
+function regler(m) {
+  etat.minutes = Math.min(90, Math.max(5, Math.round(m / 5) * 5)); garder(); afficher();
+  $('#plaid').setAttribute('aria-valuenow', etat.minutes); $('#plaid').setAttribute('aria-valuetext', `${etat.minutes} minutes`);
+}
+
+// Le plaid : une ligne tissée = 5 minutes. Son bord est une chaîne de points à ressorts ; le tissu suit en dessous.
+const N = 44, piece = $('#piece'), toile = $('#mur'), plaid = $('#plaid'), calme = matchMedia('(prefers-reduced-motion: reduce)');
+let BASE = 122, L = 1, HAUT = 1, RAIE = 20;
+const bord = (m) => HAUT - BASE - m / 5 * RAIE;
+const y = new Float32Array(N + 1).fill(9999), v = new Float32Array(N + 1);
+let prise = null, pince = 0, xPince = 0, tombe = null, dodo = 0, leve = false, aube = 0, phase = 0, souffle = 0, brise = 0;
+// Pendant la sieste, le bord suit le temps qui reste et glisse de travers ; les 5 dernières minutes, tout tombe
+function glisser() {
+  const s = etat.sieste; let cible = null;
+  if (s) { const m = restant() / MIN; cible = m >= 5 ? bord(m) : HAUT + 8 - (HAUT + 8 - bord(5)) * m / 5; }
+  if (piece.classList.contains('dort') !== !!s) { piece.classList.toggle('dort', !!s); plaid.tabIndex = s ? -1 : 0; plaid.setAttribute('aria-disabled', !!s); teindre(); }
+  // Par à-coups de 2 pixels, comme un tissu qui accroche puis lâche
+  if (cible === null || tombe === null || Math.abs(cible - tombe) >= 2) tombe = cible;
+}
+const cibleDe = (i) => {
+  const x = -20 + i * (L + 40) / N;
+  if (prise) return prise.y + 46 * (1 - Math.exp(-Math.abs(x - xPince) / 150));
+  const onde = 5 * Math.sin(i * .33 + 1) + 3 * Math.sin(i * .81);
+  if (leve) return bord(0) + onde;
+  return (tombe ?? bord(etat.minutes)) + onde + (tombe === null ? 0 : 44 * (1 - restant() / etat.sieste.total) * (i / N - .5));
+};
+function avancer(dt) {
+  pince += ((prise ? .4 : 0) - pince) * Math.min(1, dt * (prise ? 12 : 6));
+  let agite = !!prise || Math.abs(pince) > .003;
+  const force = y.map((yi, i) => {
+    const loin = Math.abs(-20 + i * (L + 40) / N - xPince);
+    return (y[Math.max(0, i - 1)] + y[Math.min(N, i + 1)] - 2 * yi) * 1500 + (cibleDe(i) - yi) * (prise ? 60 + 260 * Math.exp(-loin / 60) : 105) - v[i] * (prise ? 17 : 14);
+  });
+  for (let i = 0; i <= N; i++) { v[i] += force[i] * dt; y[i] += v[i] * dt; if (Math.abs(v[i]) > .6 || Math.abs(cibleDe(i) - y[i]) > .4) agite = true; }
+  return agite;
+}
+
+// Le ciel n'est pas montré : on ne voit que sa lumière au mur, d'après la vraie position du soleil ou de la lune
+// shortcut: hors des villes connues, latitude 45° et longitude tirée du fuseau ; demander la position si on veut mieux
+const LIEUX = { 'Africa/Abidjan': [5, -4], 'Africa/Algiers': [37, 3], 'Africa/Cairo': [30, 31], 'Africa/Casablanca': [34, -8], 'Africa/Dakar': [15, -17], 'Africa/Tunis': [37, 10], 'America/Los_Angeles': [34, -118], 'America/Martinique': [15, -61], 'America/Guadeloupe': [16, -62], 'America/Cayenne': [5, -52], 'America/Montreal': [46, -74], 'America/Toronto': [44, -79], 'America/New_York': [41, -74], 'America/Sao_Paulo': [-24, -47], 'Asia/Tokyo': [36, 140], 'Australia/Sydney': [-34, 151], 'Europe/Brussels': [51, 4], 'Europe/London': [51, 0], 'Europe/Luxembourg': [50, 6], 'Europe/Madrid': [40, -4], 'Europe/Paris': [48.9, 2.3], 'Europe/Zurich': [47, 8], 'Indian/Reunion': [-21, 55], 'Pacific/Noumea': [-22, 166], 'Pacific/Tahiti': [-18, -150] };
+const LIEU = LIEUX[Intl.DateTimeFormat().resolvedOptions().timeZone] ?? [45, -new Date(new Date().getFullYear(), 0, 1).getTimezoneOffset() / 4];
+const rad = Math.PI / 180, sin = (a) => Math.sin(a * rad), cos = (a) => Math.cos(a * rad);
+function astre(t, lune, [lat, lon] = LIEU) {
+  const j = t / 864e5 - 10957.5, ms = 357.529 + .98560028 * j, ls = 280.466 + .98564736 * j + 1.915 * sin(ms) + .02 * sin(2 * ms);
+  const l = lune ? 218.316 + 13.176396 * j + 6.289 * sin(134.963 + 13.064993 * j) : ls, b = lune ? 5.128 * sin(93.272 + 13.22935 * j) : 0, o = 23.439;
+  const dec = Math.asin(sin(b) * cos(o) + cos(b) * sin(o) * sin(l)) / rad, asc = Math.atan2(sin(l) * cos(o) - Math.tan(b * rad) * sin(o), cos(l)) / rad;
+  const h = ((280.461 + 360.98564737 * j + lon - asc) % 360 + 540) % 360 - 180;
+  return { h, el: Math.asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h)) / rad, phase: ((l - ls) % 360 + 360) % 360 };
+}
+// Paris, solstice d'hiver à midi solaire : 90 - 48,9 - 23,4 = 17,7° ; pleine lune du 3 janvier 2026
+console.assert(Math.abs(astre(Date.UTC(2025, 11, 21, 11, 49), false, [48.9, 2.3]).el - 17.7) < .3);
+console.assert(Math.abs(astre(Date.UTC(2026, 0, 3, 10, 3), true).phase - 180) < 3);
+
+
+// Hauteur du soleil -> mur à l'ombre, couleur de la lumière, force
+const HEURES = [
+  [-12, [24, 30, 48], [104, 134, 196], .5],
+  [-5.2, [46, 46, 72], [140, 134, 190], .45],
+  // Passage rapide du clair au sombre : entre les deux, aucune encre n'est bien lisible
+  [-4.6, [176, 164, 176], [246, 186, 160], .5],
+  [0, [204, 184, 172], [255, 184, 128], .75],
+  [6, [213, 197, 178], [255, 218, 160], .92],
+  [18, [217, 205, 187], [255, 243, 214], 1],
+  [60, [222, 214, 200], [255, 251, 238], 1],
+];
+let air = {};
+function teindre() {
+  const t = maintenant(), s = astre(t), el = s.el, nuit = el < -4.9, lune = astre(t, true);
+  const k = HEURES.findIndex(([e]) => e > el), a = HEURES[k < 0 ? HEURES.length - 1 : Math.max(0, k - 1)], b = HEURES[k < 0 ? HEURES.length - 1 : k], f = a === b ? 0 : (el - a[0]) / (b[0] - a[0]);
+  const teinte = (n) => a[n].map((x, i) => (x + (b[n][i] - x) * f) / 255);
+  // Lune couchée : une lueur de rue, plus faible, garde la pièce habitée
+  const h = nuit ? (lune.el > 0 ? lune.h : 40) : s.h, sens = Math.max(-1, Math.min(1, (LIEU[0] < 0 ? -h : h) / 110));
+  air = { mur: teinte(1), lum: teinte(2), force: (a[3] + (b[3] - a[3]) * f) * (nuit && lune.el <= 0 ? .6 : 1), angle: sens < 0 ? .30 - sens * .28 : -.30 - sens * .28, x: .6 + sens * (L > 700 ? .2 : .12), y: .36 + Math.min(.12, Math.max(0, el) / 300) };
+  piece.classList.toggle('nuit', nuit || !!etat.sieste);
+}
+
+const gl = toile.getContext('webgl2', { antialias: false, alpha: false });
+let u, carte, lumiere;
+const petit = () => [Math.ceil(L / 4), Math.ceil(HAUT / 4)];
+const tailler = () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ...petit(), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+function preparer() {
+  const p = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, '#version 300 es\nin vec2 a; void main() { gl_Position = vec4(a, 0, 1); }'], [gl.FRAGMENT_SHADER, $('#nuanceur').textContent.trim()]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(s));
+  }
+  gl.linkProgram(p); gl.useProgram(p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(p, 'a'), 2, gl.FLOAT, false, 0, 0);
+  u = Object.fromEntries(['R', 'E', 'T', 'Y', 'M', 'RAIE', 'GX', 'PINCE', 'FORCE', 'ANGLE', 'DODO', 'CENTRE', 'MUR', 'LUM', 'PASSE', 'SOUFFLE', 'BRISE'].map((n) => [n, gl.getUniformLocation(p, n)]));
+  carte = gl.createFramebuffer(); lumiere = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, lumiere);
+  for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
+  tailler();
+}
+if (gl) { preparer(); toile.addEventListener('webglcontextlost', (e) => e.preventDefault()); toile.addEventListener('webglcontextrestored', preparer); }
+// Inspirer prend un tiers du cycle, expirer le reste. 5,5 s éveillé, 8 s pendant la sieste
+function respirer(dt, t) {
+  phase = (phase + dt / (5.5 + 2.5 * dodo)) % 1;
+  const p = phase < .36 ? phase / .36 : 1 - (phase - .36) / .64;
+  // Le souffle se retient quand on tire le plaid, et s'arrête au réveil
+  souffle = p * p * (3 - 2 * p) * (1 - Math.min(1, pince * 2.5)) * (1 - aube);
+  // Deux ondes lentes qui se croisent : une brise toutes les 10 à 20 secondes, jamais au même rythme
+  brise = Math.max(0, Math.sin(t / 2300) * Math.sin(t / 5700 + 1) - .3) / .7;
+}
+const vu = new Float32Array(N + 1);
+function peindre(t) {
+  const sommet = Math.min(...y);
+  $('#lecture').style.transform = `translateY(${Math.min(-96, sommet - HAUT) - 14}px)`;
+  plaid.style.height = `${Math.max(0, HAUT - sommet)}px`;
+  if (!gl) return;
+  gl.uniform2f(u.R, L, HAUT); gl.uniform1f(u.T, calme.matches ? 0 : t / 1000 % 3000); 
+  // Le mouvement s'ajoute au dessin seulement : la durée réglée et son texte ne bougent pas
+  y.forEach((yi, i) => { const e = (i / N - .6) / .2; vu[i] = yi - souffle * (15 + 4 * dodo) * Math.exp(-e * e) + brise * 3.2 * Math.sin(i * .42 - t / 330) * Math.min(1, i / 9); });
+  gl.uniform1fv(u.Y, vu); gl.uniform1f(u.SOUFFLE, souffle); gl.uniform1f(u.BRISE, brise);
+  gl.uniform1f(u.M, y.reduce((a, b) => a + b) / (N + 1)); gl.uniform1f(u.RAIE, RAIE); gl.uniform1f(u.GX, xPince); gl.uniform1f(u.PINCE, pince);
+  // Au réveil, un matin se lève dans la pièce, quelle que soit l'heure
+  const vers = (a, b) => a.map((x, i) => x + (b[i] - x) * aube), mur = vers(air.mur, [.87, .80, .72]), lum = vers(air.lum, [1, .93, .76]);
+  gl.uniform1f(u.FORCE, air.force + (1.12 - air.force) * aube); gl.uniform1f(u.ANGLE, air.angle); gl.uniform2f(u.CENTRE, air.x, air.y); gl.uniform1f(u.DODO, dodo); gl.uniform3fv(u.MUR, mur); gl.uniform3fv(u.LUM, lum);
+  const passe = (tampon, l, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, tampon); gl.viewport(0, 0, l, h); gl.uniform1i(u.PASSE, tampon ? 1 : 0); gl.uniform1f(u.E, h / HAUT); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  gl.bindFramebuffer(gl.FRAMEBUFFER, carte); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, lumiere, 0);
+  // On ne peut pas lire une image pendant qu'on la peint : on la détache le temps de la première passe
+  gl.bindTexture(gl.TEXTURE_2D, null); passe(carte, ...petit()); gl.bindTexture(gl.TEXTURE_2D, lumiere); passe(null, toile.width, toile.height);
+}
+let avant = 0, peint = 0, vif = true;
+function image(t) {
+  requestAnimationFrame(image);
+  // Au repos, 20 images par seconde, 33 quand la brise passe, 12 pendant la sieste : assez, et la machine reste froide
+  if (!vif && t - peint < (calme.matches ? 1000 : etat.sieste ? 80 : brise > 0 ? 30 : 48)) return;
+  const but = etat.sieste ? 1 : 0; let reste = Math.min(.05, Math.max(1 / 240, (t - avant) / 1000)); avant = t; peint = t; if (!calme.matches) respirer(reste, t);
+  if (calme.matches) { y.forEach((_, i) => { y[i] = cibleDe(i); }); v.fill(0); pince = 0; dodo = but; aube = +leve; vif = !!prise; }
+  else {
+    dodo += (but - dodo) * Math.min(1, reste * 1.6); aube += (leve - aube) * Math.min(1, reste * 1.5); vif = Math.abs(but - dodo) > .004 || Math.abs(leve - aube) > .004;
+    // Pas fixe de 1/240 s : les ressorts restent stables quel que soit l'écran
+    let agite = false; for (; reste > 0; reste -= 1 / 240) agite = avancer(1 / 240);
+    vif ||= agite;
+  }
+  peindre(t);
+}
+const mesurer = new ResizeObserver(() => {
+  const neuf = HAUT === 1; L = piece.clientWidth; HAUT = piece.clientHeight;
+  const e = Math.min(devicePixelRatio, 1.5); toile.width = L * e; toile.height = HAUT * e; if (gl) tailler();
+  // Un message posé sur le plaid le fait dépasser d'autant : il ne cache jamais la durée
+  const h = $('.horloge'), mots = leve ? 0 : $('.mots').offsetHeight; BASE = mots ? mots + 138 : 122;
+  RAIE = Math.max(6, (HAUT - BASE - h.offsetTop - h.offsetHeight - $('#lecture').offsetHeight - 34) / 18);
+  if (neuf) y.fill(HAUT + 30); tombe = null; glisser(); teindre(); vif = true;
+});
+mesurer.observe(piece); mesurer.observe($('.horloge')); mesurer.observe($('.mots'));
+
+plaid.onpointerdown = (e) => {
+  if (e.button || etat.sieste) return;
+  plaid.setPointerCapture(e.pointerId); xPince = e.clientX; prise = { y: bord(etat.minutes), depart: e.clientY, de: bord(etat.minutes) }; vif = true;
+};
+plaid.onpointermove = (e) => {
+  if (!prise) return;
+  const haut = bord(90), bas = bord(5), but = prise.de + e.clientY - prise.depart;
+  // Au bout, le tissu résiste au lieu de s'arrêter net
+  prise.y = but < haut ? haut - Math.min(26, (haut - but) * .25) : but > bas ? bas + Math.min(14, (but - bas) * .25) : but;
+  xPince += (e.clientX - xPince) * .5;
+  const m = Math.min(90, Math.max(5, Math.round((HAUT - BASE - prise.y) / RAIE) * 5));
+  if (m !== etat.minutes) regler(m);
+  vif = true;
+};
+plaid.onlostpointercapture = () => { prise = null; vif = true; };
+plaid.onkeydown = (e) => {
+  const n = etat.minutes, m = { ArrowUp: n + 5, ArrowRight: n + 5, ArrowDown: n - 5, ArrowLeft: n - 5, PageUp: n + 15, PageDown: n - 15, Home: 5, End: 90 }[e.key];
+  if (m !== undefined) { e.preventDefault(); regler(m); vif = true; }
+};
+
+function dormir(m) { const t = Date.now(); manquee = ''; etat.sieste = { fin: t + m * MIN, total: m * MIN }; changer(); }
+
+// Un réveil passé depuis plus de 10 minutes (page fermée) est signalé, il ne sonne pas
+function verifier() {
+  const t = Date.now(), dus = [];
+  for (const a of etat.alarmes) if (a.actif && a.a <= t) {
+    dus.push({ nom: a.nom || 'Alarme', a: a.a, son: a.son, rappel: a.rappel });
+    if (a.jours.length) a.a = prochaine(a.heure, a.jours); else a.actif = false;
+  }
+  for (const x of etat.rappels) if (x.a <= t) dus.push({ ...x, rappel: true });
+  etat.rappels = etat.rappels.filter((x) => x.a > t);
+  const s = etat.sieste;
+  if (s && !s.pause && s.fin <= t) { dus.push({ nom: 'Fin de la sieste', a: s.fin, son: etat.son, rappel: true }); etat.sieste = null; }
+  if (dus.length) {
+    const tard = dus.filter((d) => t - d.a > 10 * MIN);
+    if (tard.length) manquee = `Réveil manqué à ${hm(tard[0].a)} : la page était fermée ou en veille.`;
+    changer();
+    dus.filter((d) => t - d.a <= 10 * MIN).forEach(sonner);
+  }
+  afficher();
+}
+let enCours;
+function sonner(d) {
+  enCours = d;
+  $('#sonne').textContent = hm(d.a); $('#quoi').textContent = d.nom;
+  $('#encore').hidden = !d.rappel; $('#encore').textContent = `Encore ${etat.rappel} minutes`;
+  if ($('#fiche').open) $('#fiche').close();
+  if ($('#panneau').open) $('#panneau').close();
+  $('#indice').hidden = !d.rappel; $('#indice').textContent = `Remontez le plaid pour dormir encore ${etat.rappel} minutes`;
+  if (!$('#sonnerie').open) $('#sonnerie').showModal();
+  leve = true; piece.classList.add('leve'); BASE = 122; vif = true;
+  clearInterval(boucle); force = etat.progressif ? .15 : 1; jouer(d.son);
+  boucle = setInterval(() => { force = Math.min(1, force + .06); jouer(d.son); }, 2000);
+}
+$('#sonnerie').onclose = () => { clearInterval(boucle); force = 1; leve = false; prise = null; piece.classList.remove('leve'); mesurer.unobserve(piece); mesurer.observe(piece); };
+$('#sonnerie').onpointerdown = (e) => {
+  if (e.button || !enCours.rappel || e.target.closest('button') || e.clientY < Math.min(...y) - 20) return;
+  $('#sonnerie').setPointerCapture(e.pointerId); xPince = e.clientX; prise = { y: bord(0), depart: e.clientY }; vif = true;
+};
+$('#sonnerie').onpointermove = (e) => {
+  if (!prise) return;
+  prise.y = Math.max(HAUT * .45, bord(0) + Math.min(14, e.clientY - prise.depart)); xPince += (e.clientX - xPince) * .5; vif = true;
+  $('#indice').style.transform = `translateY(${Math.min(0, prise.y - bord(0))}px)`;
+  $('#indice').textContent = bord(0) - prise.y > 90 ? `Lâchez pour ${etat.rappel} minutes de plus` : `Remontez le plaid pour dormir encore ${etat.rappel} minutes`;
+};
+$('#sonnerie').onlostpointercapture = () => { const assez = prise && bord(0) - prise.y > 90; prise = null; vif = true; $('#indice').style.transform = ''; if (assez) $('#encore').click(); else $('#indice').textContent = `Remontez le plaid pour dormir encore ${etat.rappel} minutes`; };
+$('#arreter').onclick = () => $('#sonnerie').close();
+$('#encore').onclick = () => { $('#sonnerie').close(); etat.rappels.push({ a: Date.now() + etat.rappel * MIN, nom: enCours.nom, son: enCours.son }); changer(); };
+
+$('#sans-rappel').onclick = () => { etat.rappels = []; changer(); };
+
+// Chronomètre
+const ecoule = () => etat.chrono.cumul + (etat.chrono.depuis && Date.now() - etat.chrono.depuis);
+function lireChrono() {
+  $('#chrono').textContent = duree(ecoule(), true);
+  if (etat.chrono.depuis && $('#panneau').open && etat.vue === 'chrono') requestAnimationFrame(lireChrono);
+}
+function chronoChange() {
+  const c = etat.chrono; garder();
+  $('#lancer').textContent = c.depuis ? 'Arrêter' : c.cumul ? 'Reprendre' : 'Démarrer';
+  $('#tour').textContent = c.depuis || !c.cumul ? 'Tour' : 'Remettre à zéro'; $('#tour').disabled = !c.depuis && !c.cumul;
+  $('#tours').innerHTML = c.tours.map((x, i) => `<li class="tour"><span>Tour ${i + 1}</span><b>${duree(x - (c.tours[i - 1] ?? 0), true)}</b></li>`).reverse().join('');
+  lireChrono();
+}
+$('#lancer').onclick = () => { const c = etat.chrono; if (c.depuis) { c.cumul = ecoule(); c.depuis = 0; } else c.depuis = Date.now(); chronoChange(); };
+$('#tour').onclick = () => { const c = etat.chrono; if (c.depuis) c.tours.push(ecoule()); else etat.chrono = { depuis: 0, cumul: 0, tours: [] }; chronoChange(); };
+
+// Heures du monde
+const VILLES = { 'Africa/Abidjan': 'Abidjan', 'Africa/Algiers': 'Alger', 'Africa/Cairo': 'Le Caire', 'Africa/Dakar': 'Dakar', 'Africa/Johannesburg': 'Johannesburg', 'America/Chicago': 'Chicago', 'America/Los_Angeles': 'Los Angeles', 'America/Martinique': 'Fort-de-France', 'America/Mexico_City': 'Mexico', 'America/Montreal': 'Montréal', 'America/New_York': 'New York', 'America/Sao_Paulo': 'São Paulo', 'Asia/Bangkok': 'Bangkok', 'Asia/Dubai': 'Dubaï', 'Asia/Kolkata': 'New Delhi', 'Asia/Seoul': 'Séoul', 'Asia/Shanghai': 'Shanghai', 'Asia/Singapore': 'Singapour', 'Asia/Tokyo': 'Tokyo', 'Australia/Sydney': 'Sydney', 'Europe/Istanbul': 'Istanbul', 'Europe/London': 'Londres', 'Europe/Madrid': 'Madrid', 'Europe/Paris': 'Paris', 'Indian/Reunion': 'Saint-Denis (Réunion)', 'Pacific/Auckland': 'Auckland', 'Pacific/Noumea': 'Nouméa', 'Pacific/Tahiti': 'Papeete' };
+function lireVilles() {
+  const t = new Date();
+  document.querySelectorAll('.ville').forEach((li) => {
+    const z = { timeZone: li.dataset.zone };
+    li.querySelector('b').textContent = t.toLocaleTimeString('fr-FR', { ...z, hour: '2-digit', minute: '2-digit' });
+    const ici = new Date(t.toLocaleString('en-US')), la = new Date(t.toLocaleString('en-US', z)), h = Math.round((la - ici) / 36e3) / 100;
+    li.querySelector('small').textContent = `${t.toLocaleDateString('fr-FR', { ...z, weekday: 'long' })}, ${h ? `${h > 0 ? '+' : '−'}${String(Math.abs(h)).replace('.', ',')} h` : 'même heure'}`;
+  });
+}
+function listerVilles() {
+  $('#villes').innerHTML = etat.villes.map((z) => `<li class="ville" data-zone="${z}"><span>${VILLES[z]}<small></small></span><b></b><button class="croix" aria-label="Retirer ${VILLES[z]}">✕</button></li>`).join('');
+  $('#ville').innerHTML = '<option value="">Choisir</option>' + Object.keys(VILLES).filter((z) => !etat.villes.includes(z)).sort((a, b) => VILLES[a].localeCompare(VILLES[b], 'fr')).map((z) => `<option value="${z}">${VILLES[z]}</option>`).join('');
+  garder(); lireVilles(); relire($('#ville'));
+}
+$('#villes').onclick = (e) => { if (e.target.matches('.croix')) { etat.villes = etat.villes.filter((z) => z !== e.target.parentNode.dataset.zone); listerVilles(); } };
+$('#ville').onchange = () => { if ($('#ville').value) { etat.villes.push($('#ville').value); listerVilles(); } };
+
+function voir(vue) {
+  etat.vue = vue; garder();
+  document.querySelectorAll('nav button').forEach((b) => { b.toggleAttribute('aria-current', b.dataset.vue === vue); $(`#v-${b.dataset.vue}`).hidden = b.dataset.vue !== vue; });
+  lireChrono(); lireVilles();
+}
+$('#ouvrir').onclick = () => { $('#panneau').showModal(); voir(etat.vue); };
+$('#fermer').onclick = () => $('#panneau').close();
+$('#panneau').onclick = (e) => { if (e.target === $('#panneau') && e.offsetX < 0) $('#panneau').close(); };
+$('nav').onclick = (e) => { if (e.target.dataset.vue) { voir(e.target.dataset.vue); $('#panneau').scrollTop = 0; } };
+
+$('#demarrer').onclick = () => { dormir(etat.minutes); $('#annuler').focus(); };
+$('#pause').onclick = () => { const s = etat.sieste; if (s.pause) { s.fin = Date.now() + s.pause; delete s.pause; } else s.pause = Math.max(1, s.fin - Date.now()); changer(); };
+$('#annuler').onclick = () => { etat.sieste = null; changer(); $('#demarrer').focus(); };
+$('#son').innerHTML = $('#f-son').innerHTML = nomsSons;
+$('#son').value = etat.son; $('#volume').value = etat.volume; $('#progressif').checked = etat.progressif; $('#rappel').value = etat.rappel;
+$('#progressif').onchange = () => { etat.progressif = $('#progressif').checked; garder(); };
+$('#rappel').onchange = () => { etat.rappel = +$('#rappel').value; garder(); };
+$('#son').onchange = () => { etat.son = $('#son').value; garder(); jouer(); };
+$('#volume').onchange = () => { etat.volume = +$('#volume').value; garder(); jouer(); };
+$('#ecouter').onclick = () => activerSon().then(() => jouer());
+// Le navigateur n'autorise le son qu'après un geste
+['pointerup', 'keydown'].forEach((e) => addEventListener(e, () => { if (audio?.state !== 'running') activerSon(); }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { verifier(); garderEcran(); } });
+
+// Safari et Firefox ne savent pas styliser un <select> ouvert : un bouton et une liste maison le remplacent partout
+function relire(select) {
+  const bouton = select.previousElementSibling, liste = bouton.popoverTargetElement;
+  bouton.textContent = select.selectedOptions[0]?.text ?? '';
+  liste.innerHTML = [...select.options].map((o, i) => `<li role="option" id="${liste.id}-${i}" aria-selected="${o.selected}">${o.text}</li>`).join('');
+}
+function habiller(select) {
+  const bouton = document.createElement('button'), liste = document.createElement('ul'); let vise = 0, frappe = '', quand = 0;
+  liste.id = `liste-${select.id}`; liste.className = 'liste'; liste.popover = 'auto'; liste.role = 'listbox';
+  bouton.type = 'button'; bouton.className = 'choisir'; bouton.popoverTargetElement = liste;
+  const nom = select.parentNode.firstChild.textContent.trim();
+  for (const [k, v] of Object.entries({ role: 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': false, 'aria-controls': liste.id, 'aria-label': nom })) bouton.setAttribute(k, v);
+  liste.setAttribute('aria-label', nom);
+  select.before(bouton); select.closest('label').after(liste); relire(select);
+  const viser = (i, montrer = true) => {
+    liste.children[vise]?.classList.remove('vise'); vise = Math.max(0, Math.min(select.options.length - 1, i));
+    const li = liste.children[vise]; li.classList.add('vise'); bouton.setAttribute('aria-activedescendant', li.id); if (montrer) li.scrollIntoView({ block: 'nearest' });
+  };
+  const choisir = (i) => { liste.hidePopover(); bouton.focus(); if (i === select.selectedIndex) return; select.selectedIndex = i; relire(select); select.dispatchEvent(new Event('change')); };
+  liste.addEventListener('beforetoggle', (e) => {
+    if (e.newState !== 'open') return;
+    vise = select.selectedIndex;
+    // Vers le bas s'il y a la place, sinon du côté le plus libre
+    const b = bouton.getBoundingClientRect(), besoin = Math.min(300, select.options.length * 50 + 12), bas = innerHeight - b.bottom - 14, dessous = bas >= besoin || bas >= b.top - 14;
+    Object.assign(liste.style, { left: `${b.left}px`, width: `${b.width}px`, maxHeight: `${Math.min(300, dessous ? bas : b.top - 14)}px`, top: dessous ? `${b.bottom + 6}px` : 'auto', bottom: dessous ? 'auto' : `${innerHeight - b.top + 6}px` });
+    liste.style.setProperty('--haut', dessous ? '0' : '100%'); liste.style.setProperty('--bas', dessous ? '100%' : '0');
+  });
+  liste.addEventListener('toggle', (e) => { const o = e.newState === 'open'; bouton.setAttribute('aria-expanded', o); if (o) viser(vise); else bouton.removeAttribute('aria-activedescendant'); });
+  liste.onpointermove = (e) => { const li = e.target.closest('li'); if (li) viser([...liste.children].indexOf(li), false); };
+  liste.onclick = (e) => { const li = e.target.closest('li'); if (li) choisir([...liste.children].indexOf(li)); };
+  bouton.onkeydown = (e) => {
+    const ouvert = liste.matches(':popover-open'), n = select.options.length;
+    if (e.key === 'Tab') { if (ouvert) liste.hidePopover(); return; }
+    if (e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey) {
+      // Taper les premières lettres mène au bon choix
+      frappe = Date.now() - quand > 700 ? e.key : frappe + e.key; quand = Date.now();
+      const i = [...select.options].findIndex((o) => o.text.slice(0, frappe.length).localeCompare(frappe, 'fr', { sensitivity: 'base' }) === 0);
+      if (!ouvert) liste.showPopover(); if (i >= 0) viser(i); return;
+    }
+    const but = { ArrowDown: vise + 1, ArrowUp: vise - 1, Home: 0, End: n - 1, PageDown: vise + 5, PageUp: vise - 5 }[e.key];
+    if (but === undefined && !(ouvert && (e.key === 'Enter' || e.key === ' '))) return;
+    e.preventDefault(); if (!ouvert) liste.showPopover(); else if (but === undefined) choisir(vise); else viser(but);
+  };
+}
+document.querySelectorAll('select').forEach(habiller);
+// La liste est fixe : si ce qui la porte défile ou change de taille, elle se referme
+addEventListener('scroll', (e) => { if (!e.target.matches?.('.liste')) document.querySelector('.liste:popover-open')?.hidePopover(); }, true);
+addEventListener('resize', () => document.querySelector('.liste:popover-open')?.hidePopover());
+
+if (!document.getElementById(`v-${etat.vue}`)) etat.vue = 'alarmes';
+voir(etat.vue); regler(etat.minutes); changer(); chronoChange(); listerVilles(); verifier();
+setInterval(verifier, 500); requestAnimationFrame(image);
+</script>
+</body>
+</html>
